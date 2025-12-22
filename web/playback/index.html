@@ -1,36 +1,374 @@
 <!doctype html>
-<html>
+<html lang="vi">
 <head>
   <meta charset="utf-8"/>
-  <title>Session Playback (simple)</title>
+  <title>ZEN Replay Session</title>
+  
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/xterm@5.3.0/css/xterm.css" />
+  <script src="https://cdn.jsdelivr.net/npm/xterm@5.3.0/lib/xterm.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xterm-addon-fit@0.8.0/lib/xterm-addon-fit.js"></script>
+
+  <style>
+    /* --- CSS RESET & THEME --- */
+    :root {
+      --bg-color: #0f172a;       /* Xanh đen đậm */
+      --panel-bg: #1e293b;       /* Xanh xám */
+      --primary-blue: #3b82f6;   /* Xanh dương sáng */
+      --primary-hover: #2563eb;
+      --text-main: #f1f5f9;
+      --text-sub: #94a3b8;
+      --border-color: #334155;
+    }
+
+    body {
+      background-color: var(--bg-color);
+      color: var(--text-main);
+      font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+      margin: 0;
+      padding: 40px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      min-height: 100vh;
+    }
+
+    /* --- HEADER (LOGO ZEN) --- */
+    .header {
+      width: 100%;
+      max-width: 900px;
+      margin-bottom: 25px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    
+    .logo-container {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 24px;
+      font-weight: 800;
+      letter-spacing: 1px;
+    }
+
+    .logo-icon {
+      background: linear-gradient(135deg, #3b82f6, #06b6d4);
+      width: 40px;
+      height: 40px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: white;
+      font-size: 20px;
+      box-shadow: 0 0 15px rgba(59, 130, 246, 0.5);
+    }
+
+    /* --- CONTROL BAR --- */
+    .control-bar {
+      width: 100%;
+      max-width: 900px;
+      display: flex;
+      gap: 15px;
+      margin-bottom: 20px;
+      align-items: center;
+    }
+
+    /* Input Search Style */
+    .input-wrapper {
+      position: relative;
+      flex: 1;
+    }
+    .input-wrapper input {
+      width: 100%;
+      background: rgba(30, 41, 59, 0.6);
+      border: 1px solid var(--border-color);
+      color: var(--text-main);
+      padding: 12px 15px 12px 40px; /* Padding trái chừa chỗ cho icon */
+      border-radius: 8px;
+      font-size: 14px;
+      box-sizing: border-box;
+      transition: all 0.3s ease;
+    }
+    .input-wrapper input:focus {
+      outline: none;
+      border-color: var(--primary-blue);
+      box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.2);
+    }
+    .search-icon {
+      position: absolute;
+      left: 12px;
+      top: 50%;
+      transform: translateY(-50%);
+      color: var(--text-sub);
+      pointer-events: none;
+    }
+
+    /* Select Speed Style */
+    .select-wrapper {
+      position: relative;
+    }
+    select {
+      appearance: none;
+      background: var(--panel-bg);
+      border: 1px solid var(--border-color);
+      color: var(--text-main);
+      padding: 12px 35px 12px 15px;
+      border-radius: 8px;
+      font-size: 14px;
+      cursor: pointer;
+      font-weight: 500;
+    }
+    select:focus { outline: none; border-color: var(--primary-blue); }
+    /* Mũi tên custom cho select */
+    .select-arrow {
+      position: absolute;
+      right: 12px;
+      top: 50%;
+      transform: translateY(-50%);
+      pointer-events: none;
+      color: var(--text-sub);
+      font-size: 10px;
+    }
+
+    /* Button Play Style */
+    #play {
+      background: linear-gradient(90deg, #2563eb, #3b82f6);
+      color: white;
+      border: none;
+      padding: 12px 25px;
+      border-radius: 8px;
+      font-weight: 700;
+      font-size: 14px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      box-shadow: 0 4px 12px rgba(37, 99, 235, 0.3);
+      transition: transform 0.2s, box-shadow 0.2s;
+    }
+    #play:hover {
+      transform: translateY(-1px);
+      box-shadow: 0 6px 15px rgba(37, 99, 235, 0.4);
+    }
+    #play:active { transform: translateY(1px); }
+
+    /* --- VIDEO PLAYER CONTAINER (Terminal) --- */
+    .monitor-frame {
+      width: 100%;
+      max-width: 900px;
+      background: #000;
+      border-radius: 12px;
+      overflow: hidden;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
+      border: 1px solid #333;
+      position: relative;
+    }
+
+    /* Header của cái player giả */
+    .player-header {
+      background: #111;
+      padding: 10px 15px;
+      border-bottom: 1px solid #333;
+      display: flex;
+      justify-content: space-between;
+      color: #555;
+      font-size: 12px;
+    }
+
+    #terminal-container {
+      width: 100%;
+      height: 500px;
+      background: #000;
+      padding: 10px;
+      box-sizing: border-box;
+    }
+
+    /* Thanh điều khiển giả ở dưới (Fake Player Controls) */
+    .player-controls {
+      background: rgba(0,0,0,0.9);
+      padding: 10px 20px;
+      display: flex;
+      align-items: center;
+      gap: 15px;
+      border-top: 1px solid #333;
+    }
+    .progress-bar {
+      flex: 1;
+      height: 4px;
+      background: #333;
+      border-radius: 2px;
+      position: relative;
+    }
+    .progress-fill {
+      width: 0%; /* JS có thể update cái này nếu muốn */
+      height: 100%;
+      background: var(--primary-blue);
+      border-radius: 2px;
+      box-shadow: 0 0 10px var(--primary-blue);
+    }
+    .control-icon { color: #888; font-size: 14px; }
+    
+    /* Status Text */
+    #status {
+      font-size: 13px;
+      color: #4ade80; /* Màu xanh lá */
+      margin-left: auto;
+    }
+
+  </style>
 </head>
 <body>
-  <h2>Session Playback (basic)</h2>
-  <input id="file" type="text" placeholder="Enter session file URL (e.g. /web/playback/session-xxx.jsonl)"/>
-  <button id="play">Play</button>
-  <pre id="out" style="background:#000;color:#0f0;padding:10px;height:400px;overflow:auto;"></pre>
+
+  <div class="header">
+    <div class="logo-container">
+      <div class="logo-icon">Z</div>
+      <span>ZEN REPLAY SYSTEM</span>
+    </div>
+  </div>
+  
+  <div class="control-bar">
+    <div class="input-wrapper">
+      <span class="search-icon">🔍</span>
+      <input id="filename" type="text" placeholder="Nhập tên file (VD: session-abc.jsonl)" />
+    </div>
+
+    <div class="select-wrapper">
+      <select id="speed-selector">
+          <option value="1">⏱ 1x (Chuẩn)</option>
+          <option value="2">⚡ 2x (Nhanh)</option>
+          <option value="5" selected>🚀 5x (Siêu tốc)</option>
+          <option value="10">🔥 10x (Cực nhanh)</option>
+          <option value="0">⏭ Max (Tức thì)</option>
+      </select>
+      <span class="select-arrow">▼</span>
+    </div>
+
+    <button id="play">▶ PHÁT VIDEO</button>
+  </div>
+
+  <div class="monitor-frame">
+    <div class="player-header">
+      <span>● REC (Replay Mode)</span>
+      <span>SSH_SESSION_LOG</span>
+    </div>
+
+    <div id="terminal-container"></div>
+    
+    <div class="player-controls">
+      <span class="control-icon">▶</span>
+      <div class="progress-bar">
+        <div class="progress-fill" id="fake-progress"></div>
+      </div>
+      <span id="status">Sẵn sàng</span>
+      <span class="control-icon">🔊</span>
+      <span class="control-icon">⚙️</span>
+      <span class="control-icon">⛶</span>
+    </div>
+  </div>
+
 <script>
-document.getElementById('play').onclick = async () => {
-  const url = document.getElementById('file').value;
-  if (!url) { alert('enter file URL'); return; }
-  const res = await fetch(url);
-  const text = await res.text();
-  const lines = text.split('\\n').filter(Boolean);
-  let start = -1, last = 0;
-  const out = document.getElementById('out');
-  for (const line of lines) {
-    const ev = JSON.parse(line);
-    if (start === -1) { start = ev.ts; last = start; }
-    const delta = ev.ts - last;
-    await new Promise(r => setTimeout(r, delta));
-    if (ev.type === 'stdout') {
-      const b = atob(ev.v);
-      out.textContent += b;
-      out.scrollTop = out.scrollHeight;
+// --- CẤU HÌNH TERMINAL ---
+// Theme xanh đen kiểu hacker/matrix
+const term = new Terminal({
+    cursorBlink: true, 
+    fontSize: 14, 
+    fontFamily: 'Consolas, monospace',
+    theme: { 
+      background: '#000000', 
+      foreground: '#00ff00',
+      selection: '#2563eb'
     }
-    last = ev.ts;
+});
+const fitAddon = new FitAddon.FitAddon();
+term.loadAddon(fitAddon);
+term.open(document.getElementById('terminal-container'));
+fitAddon.fit();
+
+// Resize observer để terminal luôn full size khung
+window.addEventListener('resize', () => fitAddon.fit());
+
+let currentController = null;
+
+document.getElementById('play').onclick = async () => {
+  if (currentController) currentController.abort();
+  currentController = new AbortController();
+  const signal = currentController.signal;
+
+  const status = document.getElementById('status');
+  const progressBar = document.getElementById('fake-progress');
+  let inputVal = document.getElementById('filename').value.trim();
+  const speedVal = parseFloat(document.getElementById('speed-selector').value);
+
+  if (!inputVal) { alert("Vui lòng nhập tên file session!"); return; }
+  if (!inputVal.includes('/')) inputVal = '../../sessions/' + inputVal; // Đường dẫn mặc định
+
+  term.reset();
+  status.textContent = "Đang tải...";
+  progressBar.style.width = "0%";
+  progressBar.style.transition = "none";
+
+  try {
+      const res = await fetch(inputVal);
+      if (!res.ok) throw new Error("File not found (404)");
+
+      const text = await res.text();
+      const lines = text.split('\n').filter(Boolean);
+      const totalLines = lines.length;
+      
+      let start = -1, last = 0;
+      status.textContent = "▶ Đang phát (" + speedVal + "x)";
+      status.style.color = "#4ade80";
+      
+      // Bật animation cho thanh progress (chỉ mang tính minh họa)
+      progressBar.style.transition = "width 0.2s linear";
+
+      for (let i = 0; i < totalLines; i++) {
+        const line = lines[i];
+        if (signal.aborted) break;
+
+        try {
+            const ev = JSON.parse(line);
+
+            if (start === -1) { start = ev.ts; last = start; }
+            let delta = ev.ts - last;
+
+            // Xử lý tốc độ
+            if (speedVal > 0 && delta > 0) {
+                await new Promise(r => setTimeout(r, delta / speedVal));
+            }
+
+            if (ev.type === 'stdout') {
+                // Decode Base64
+                const binaryString = atob(ev.v);
+                const bytes = new Uint8Array(binaryString.length);
+                for (let k = 0; k < binaryString.length; k++) {
+                    bytes[k] = binaryString.charCodeAt(k);
+                }
+                term.write(bytes);
+            }
+            last = ev.ts;
+
+            // Cập nhật thanh progress giả
+            if (i % 5 === 0) { // Cập nhật mỗi 5 frame để đỡ lag
+                const percent = Math.round((i / totalLines) * 100);
+                progressBar.style.width = percent + "%";
+            }
+
+        } catch (e) { console.warn(e); }
+      }
+
+      if (!signal.aborted) {
+          status.textContent = "Hoàn tất.";
+          progressBar.style.width = "100%";
+          term.write("\r\n\x1b[1;33m--- KẾT THÚC SESSION ---\x1b[0m\r\n");
+      }
+
+  } catch (err) {
+      status.textContent = "Lỗi: " + err.message;
+      status.style.color = "#ef4444";
+      term.write("\r\n\x1b[1;31m[ERROR] " + err.message + "\x1b[0m\r\n");
   }
-  out.textContent += "\\n-- end --\\n";
 }
 </script>
 </body>
